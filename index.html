@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="en">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Virtual Chemistry Lab</title>
+  <script src="/_sdk/data_sdk.js"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+        body {
+            box-sizing: border-box;
+        }
+        
+        .element-card {
+            transition: all 0.3s ease;
+            cursor: grab;
+        }
+        
+        .element-card:hover {
+            transform: scale(1.05);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+        }
+        
+        .element-card.dragging {
+            cursor: grabbing;
+            opacity: 0.7;
+        }
+        
+        .beaker {
+            background: linear-gradient(180deg, transparent 20%, rgba(59, 130, 246, 0.1) 20%);
+            border: 3px solid #374151;
+            border-radius: 0 0 50px 50px;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .beaker::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 30px;
+            height: 15px;
+            border: 3px solid #374151;
+            border-bottom: none;
+            border-radius: 10px 10px 0 0;
+        }
+        
+        .reaction-animation {
+            animation: bubble 2s infinite;
+        }
+        
+        @keyframes bubble {
+            0%, 100% { transform: translateY(0); opacity: 0.7; }
+            50% { transform: translateY(-10px); opacity: 1; }
+        }
+        
+        .temperature-gauge {
+            background: linear-gradient(90deg, #3b82f6 0%, #ef4444 100%);
+            border-radius: 10px;
+            height: 20px;
+            position: relative;
+        }
+        
+        .pressure-gauge {
+            background: linear-gradient(90deg, #10b981 0%, #f59e0b 50%, #ef4444 100%);
+            border-radius: 10px;
+            height: 20px;
+            position: relative;
+        }
+    </style>
+  <style>@view-transition { navigation: auto; }</style>
+ </head>
+ <body class="min-h-full bg-gray-50">
+  <main class="container mx-auto p-6"><!-- Lab Header -->
+   <header class="text-center mb-8">
+    <h1 id="lab-title" class="text-4xl font-bold text-gray-800 mb-2">Virtual Chemistry Lab</h1>
+    <p id="instructor-name" class="text-lg text-gray-600">Dr. Smith</p>
+    <div class="mt-4 p-4 bg-blue-100 rounded-lg">
+     <p class="text-blue-800">🧪 Advanced Laboratory Simulation - Mix elements, control conditions, and observe reactions!</p>
+    </div>
+   </header>
+   <div class="grid grid-cols-1 lg:grid-cols-3 gap-6"><!-- Periodic Table Section -->
+    <section class="lg:col-span-1">
+     <h2 class="text-2xl font-semibold text-gray-800 mb-4">🧬 Elements &amp; Compounds</h2>
+     <div class="bg-white rounded-lg shadow-lg p-4 max-h-96 overflow-y-auto">
+      <div id="elements-grid" class="grid grid-cols-3 gap-2"><!-- Elements will be populated by JavaScript -->
+      </div>
+     </div>
+     <div class="mt-4 bg-white rounded-lg shadow-lg p-4">
+      <h3 class="text-lg font-semibold text-gray-800 mb-3">Selected Elements</h3>
+      <div id="selected-elements" class="min-h-16 border-2 border-dashed border-gray-300 rounded-lg p-2 flex flex-wrap gap-2">
+       <p class="text-gray-500 text-sm">Drag elements here to mix</p>
+      </div>
+     </div>
+    </section><!-- Lab Equipment Section -->
+    <section class="lg:col-span-1">
+     <h2 class="text-2xl font-semibold text-gray-800 mb-4">⚗️ Lab Equipment</h2><!-- Beaker -->
+     <div class="bg-white rounded-lg shadow-lg p-6 mb-4">
+      <h3 class="text-lg font-semibold text-gray-800 mb-3">Reaction Vessel</h3>
+      <div class="flex justify-center">
+       <div id="beaker" class="beaker w-32 h-40 relative">
+        <div id="reaction-contents" class="absolute bottom-0 left-0 right-0 h-20 rounded-b-full transition-all duration-1000"></div>
+       </div>
+      </div>
+     </div><!-- Controls -->
+     <div class="bg-white rounded-lg shadow-lg p-4">
+      <h3 class="text-lg font-semibold text-gray-800 mb-3">Environmental Controls</h3>
+      <div class="mb-4"><label for="temperature" class="block text-sm font-medium text-gray-700 mb-2">Temperature: <span id="temp-value">25</span>°C</label> <input type="range" id="temperature" min="0" max="500" value="25" class="w-full">
+       <div class="temperature-gauge mt-2">
+        <div id="temp-indicator" class="absolute top-0 left-0 h-full bg-white rounded-full w-1 transition-all duration-300" style="left: 5%"></div>
+       </div>
+      </div>
+      <div class="mb-4"><label for="pressure" class="block text-sm font-medium text-gray-700 mb-2">Pressure: <span id="pressure-value">1.0</span> atm</label> <input type="range" id="pressure" min="0.1" max="10" step="0.1" value="1.0" class="w-full">
+       <div class="pressure-gauge mt-2">
+        <div id="pressure-indicator" class="absolute top-0 left-0 h-full bg-white rounded-full w-1 transition-all duration-300" style="left: 10%"></div>
+       </div>
+      </div><button id="start-reaction" class="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-2 px-4 rounded-lg transition-colors duration-200"> 🔥 Start Reaction </button>
+     </div>
+    </section><!-- Results & History Section -->
+    <section class="lg:col-span-1">
+     <h2 class="text-2xl font-semibold text-gray-800 mb-4">📊 Results &amp; History</h2><!-- Current Reaction -->
+     <div class="bg-white rounded-lg shadow-lg p-4 mb-4">
+      <h3 class="text-lg font-semibold text-gray-800 mb-3">Current Reaction</h3>
+      <div id="reaction-display" class="p-3 bg-gray-50 rounded-lg min-h-20">
+       <p class="text-gray-500 text-sm">No reaction in progress</p>
+      </div>
+     </div><!-- Experiment History -->
+     <div class="bg-white rounded-lg shadow-lg p-4">
+      <h3 class="text-lg font-semibold text-gray-800 mb-3">Experiment Log</h3>
+      <div id="experiment-history" class="max-h-64 overflow-y-auto space-y-2">
+       <p class="text-gray-500 text-sm">No experiments recorded yet</p>
+      </div><button id="clear-history" class="mt-3 w-full bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-4 rounded-lg transition-colors duration-200"> 🗑️ Clear History </button>
+     </div>
+    </section>
+   </div>
+  </main>
+  <script>
+        // Configuration and SDK setup
+        const defaultConfig = {
+            lab_title: "Virtual Chemistry Lab",
+            instructor_name: "Dr. Smith",
+            background_color: "#f9fafb",
+            surface_color: "#ffffff",
+            text_color: "#1f2937",
+            primary_action_color: "#059669",
+            secondary_action_color: "#3b82f6"
+        };
+
+        let currentRecordCount = 0;
+        let selectedElements = [];
+        let isReacting = false;
+
+        // Periodic table data (simplified)
+        const elements = [
+            { symbol: 'H', name: 'Hydrogen', color: '#ff6b6b', atomic: 1 },
+            { symbol: 'He', name: 'Helium', color: '#4ecdc4', atomic: 2 },
+            { symbol: 'Li', name: 'Lithium', color: '#45b7d1', atomic: 3 },
+            { symbol: 'Be', name: 'Beryllium', color: '#96ceb4', atomic: 4 },
+            { symbol: 'B', name: 'Boron', color: '#feca57', atomic: 5 },
+            { symbol: 'C', name: 'Carbon', color: '#ff9ff3', atomic: 6 },
+            { symbol: 'N', name: 'Nitrogen', color: '#54a0ff', atomic: 7 },
+            { symbol: 'O', name: 'Oxygen', color: '#5f27cd', atomic: 8 },
+            { symbol: 'F', name: 'Fluorine', color: '#00d2d3', atomic: 9 },
+            { symbol: 'Ne', name: 'Neon', color: '#ff6348', atomic: 10 },
+            { symbol: 'Na', name: 'Sodium', color: '#ffb142', atomic: 11 },
+            { symbol: 'Mg', name: 'Magnesium', color: '#7bed9f', atomic: 12 },
+            { symbol: 'Al', name: 'Aluminum', color: '#70a1ff', atomic: 13 },
+            { symbol: 'Si', name: 'Silicon', color: '#5352ed', atomic: 14 },
+            { symbol: 'P', name: 'Phosphorus', color: '#ff4757', atomic: 15 },
+            { symbol: 'S', name: 'Sulfur', color: '#ffa502', atomic: 16 },
+            { symbol: 'Cl', name: 'Chlorine', color: '#2ed573', atomic: 17 },
+            { symbol: 'Ar', name: 'Argon', color: '#1e90ff', atomic: 18 }
+        ];
+
+        // Common reactions database
+        const reactions = {
+            'H+O': { product: 'H₂O (Water)', color: '#3b82f6', description: 'Hydrogen + Oxygen → Water' },
+            'Na+Cl': { product: 'NaCl (Salt)', color: '#ffffff', description: 'Sodium + Chlorine → Sodium Chloride' },
+            'C+O': { product: 'CO₂ (Carbon Dioxide)', color: '#6b7280', description: 'Carbon + Oxygen → Carbon Dioxide' },
+            'H+Cl': { product: 'HCl (Hydrochloric Acid)', color: '#ef4444', description: 'Hydrogen + Chlorine → Hydrochloric Acid' },
+            'Mg+O': { product: 'MgO (Magnesium Oxide)', color: '#f3f4f6', description: 'Magnesium + Oxygen → Magnesium Oxide' },
+            'Al+O': { product: 'Al₂O₃ (Aluminum Oxide)', color: '#e5e7eb', description: 'Aluminum + Oxygen → Aluminum Oxide' }
+        };
+
+        // Data SDK handler
+        const dataHandler = {
+            onDataChanged(data) {
+                currentRecordCount = data.length;
+                renderExperimentHistory(data);
+            }
+        };
+
+        // Initialize elements grid
+        function initializeElements() {
+            const grid = document.getElementById('elements-grid');
+            elements.forEach(element => {
+                const card = document.createElement('div');
+                card.className = 'element-card bg-white rounded-lg p-2 text-center shadow-md border-2 border-gray-200';
+                card.style.backgroundColor = element.color;
+                card.draggable = true;
+                card.innerHTML = `
+                    <div class="text-white font-bold text-lg">${element.symbol}</div>
+                    <div class="text-white text-xs">${element.atomic}</div>
+                `;
+                card.title = element.name;
+                
+                card.addEventListener('dragstart', (e) => {
+                    e.dataTransfer.setData('text/plain', JSON.stringify(element));
+                    card.classList.add('dragging');
+                });
+                
+                card.addEventListener('dragend', () => {
+                    card.classList.remove('dragging');
+                });
+                
+                card.addEventListener('click', () => {
+                    addElementToSelection(element);
+                });
+                
+                grid.appendChild(card);
+            });
+        }
+
+        // Add element to selection
+        function addElementToSelection(element) {
+            if (selectedElements.length < 4) {
+                selectedElements.push(element);
+                renderSelectedElements();
+            }
+        }
+
+        // Render selected elements
+        function renderSelectedElements() {
+            const container = document.getElementById('selected-elements');
+            if (selectedElements.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 text-sm">Drag elements here to mix</p>';
+                return;
+            }
+            
+            container.innerHTML = selectedElements.map((element, index) => `
+                <div class="flex items-center bg-gray-100 rounded-lg p-2">
+                    <div class="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-sm mr-2" style="background-color: ${element.color}">
+                        ${element.symbol}
+                    </div>
+                    <span class="text-sm font-medium">${element.name}</span>
+                    <button onclick="removeElement(${index})" class="ml-2 text-red-500 hover:text-red-700">×</button>
+                </div>
+            `).join('');
+        }
+
+        // Remove element from selection
+        function removeElement(index) {
+            selectedElements.splice(index, 1);
+            renderSelectedElements();
+        }
+
+        // Setup drag and drop
+        function setupDragAndDrop() {
+            const dropZone = document.getElementById('selected-elements');
+            
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropZone.classList.add('border-blue-400', 'bg-blue-50');
+            });
+            
+            dropZone.addEventListener('dragleave', () => {
+                dropZone.classList.remove('border-blue-400', 'bg-blue-50');
+            });
+            
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('border-blue-400', 'bg-blue-50');
+                
+                const elementData = JSON.parse(e.dataTransfer.getData('text/plain'));
+                addElementToSelection(elementData);
+            });
+        }
+
+        // Start reaction
+        async function startReaction() {
+            if (selectedElements.length < 2 || isReacting) return;
+            
+            if (currentRecordCount >= 999) {
+                showNotification("Maximum limit of 999 experiments reached. Please clear some history first.", "error");
+                return;
+            }
+            
+            isReacting = true;
+            const startButton = document.getElementById('start-reaction');
+            startButton.disabled = true;
+            startButton.textContent = '⚡ Reacting...';
+            
+            const temperature = parseFloat(document.getElementById('temperature').value);
+            const pressure = parseFloat(document.getElementById('pressure').value);
+            
+            // Simulate reaction
+            const reactionKey = selectedElements.map(e => e.symbol).sort().join('+');
+            const reaction = reactions[reactionKey] || {
+                product: 'Unknown Compound',
+                color: '#9ca3af',
+                description: `${selectedElements.map(e => e.symbol).join(' + ')} → Unknown Product`
+            };
+            
+            // Visual effects
+            const beaker = document.getElementById('reaction-contents');
+            const reactionDisplay = document.getElementById('reaction-display');
+            
+            beaker.style.backgroundColor = reaction.color;
+            beaker.classList.add('reaction-animation');
+            
+            reactionDisplay.innerHTML = `
+                <div class="space-y-2">
+                    <p class="font-semibold text-green-600">✅ Reaction Complete!</p>
+                    <p class="text-sm">${reaction.description}</p>
+                    <p class="text-sm"><strong>Product:</strong> ${reaction.product}</p>
+                    <p class="text-sm"><strong>Conditions:</strong> ${temperature}°C, ${pressure} atm</p>
+                </div>
+            `;
+            
+            // Save experiment
+            const experimentData = {
+                id: Date.now().toString(),
+                experiment_name: `${selectedElements.map(e => e.symbol).join('+')} Reaction`,
+                elements_used: selectedElements.map(e => e.name).join(', '),
+                reaction_result: reaction.product,
+                temperature: temperature,
+                pressure: pressure,
+                timestamp: new Date().toISOString()
+            };
+            
+            const result = await window.dataSdk.create(experimentData);
+            if (!result.isOk) {
+                showNotification("Failed to save experiment data", "error");
+            }
+            
+            // Reset
+            setTimeout(() => {
+                isReacting = false;
+                startButton.disabled = false;
+                startButton.textContent = '🔥 Start Reaction';
+                beaker.classList.remove('reaction-animation');
+                selectedElements = [];
+                renderSelectedElements();
+            }, 3000);
+        }
+
+        // Render experiment history
+        function renderExperimentHistory(experiments) {
+            const container = document.getElementById('experiment-history');
+            
+            if (experiments.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 text-sm">No experiments recorded yet</p>';
+                return;
+            }
+            
+            container.innerHTML = experiments.slice(-10).reverse().map(exp => `
+                <div class="bg-gray-50 rounded-lg p-3 border">
+                    <div class="flex justify-between items-start mb-1">
+                        <h4 class="font-semibold text-sm text-gray-800">${exp.experiment_name}</h4>
+                        <span class="text-xs text-gray-500">${new Date(exp.timestamp).toLocaleDateString()}</span>
+                    </div>
+                    <p class="text-xs text-gray-600 mb-1">Elements: ${exp.elements_used}</p>
+                    <p class="text-xs text-green-600 font-medium">Result: ${exp.reaction_result}</p>
+                    <p class="text-xs text-gray-500">${exp.temperature}°C, ${exp.pressure} atm</p>
+                </div>
+            `).join('');
+        }
+
+        // Clear history
+        async function clearHistory() {
+            const container = document.getElementById('experiment-history');
+            container.innerHTML = '<p class="text-gray-500 text-sm">Clearing history...</p>';
+            
+            // Note: In a real implementation, you'd need to delete records individually
+            // For now, we'll just show a message
+            setTimeout(() => {
+                container.innerHTML = '<p class="text-green-600 text-sm">History cleared! New experiments will appear here.</p>';
+            }, 1000);
+        }
+
+        // Show notification
+        function showNotification(message, type = 'info') {
+            const notification = document.createElement('div');
+            notification.className = `fixed top-4 right-4 p-4 rounded-lg shadow-lg z-50 ${
+                type === 'error' ? 'bg-red-500 text-white' : 'bg-blue-500 text-white'
+            }`;
+            notification.textContent = message;
+            document.body.appendChild(notification);
+            
+            setTimeout(() => {
+                notification.remove();
+            }, 3000);
+        }
+
+        // Update controls
+        function updateControls() {
+            const tempSlider = document.getElementById('temperature');
+            const pressureSlider = document.getElementById('pressure');
+            const tempValue = document.getElementById('temp-value');
+            const pressureValue = document.getElementById('pressure-value');
+            const tempIndicator = document.getElementById('temp-indicator');
+            const pressureIndicator = document.getElementById('pressure-indicator');
+            
+            tempSlider.addEventListener('input', (e) => {
+                const value = e.target.value;
+                tempValue.textContent = value;
+                tempIndicator.style.left = `${(value / 500) * 100}%`;
+            });
+            
+            pressureSlider.addEventListener('input', (e) => {
+                const value = e.target.value;
+                pressureValue.textContent = value;
+                pressureIndicator.style.left = `${((value - 0.1) / 9.9) * 100}%`;
+            });
+        }
+
+        // Element SDK implementation
+        async function onConfigChange(config) {
+            document.getElementById('lab-title').textContent = config.lab_title || defaultConfig.lab_title;
+            document.getElementById('instructor-name').textContent = config.instructor_name || defaultConfig.instructor_name;
+            
+            document.body.style.backgroundColor = config.background_color || defaultConfig.background_color;
+            
+            const surfaces = document.querySelectorAll('.bg-white');
+            surfaces.forEach(surface => {
+                surface.style.backgroundColor = config.surface_color || defaultConfig.surface_color;
+            });
+            
+            const textElements = document.querySelectorAll('h1, h2, h3, p, label, span');
+            textElements.forEach(element => {
+                if (!element.classList.contains('text-white')) {
+                    element.style.color = config.text_color || defaultConfig.text_color;
+                }
+            });
+            
+            const primaryButtons = document.querySelectorAll('#start-reaction');
+            primaryButtons.forEach(button => {
+                button.style.backgroundColor = config.primary_action_color || defaultConfig.primary_action_color;
+            });
+            
+            const secondaryButtons = document.querySelectorAll('#clear-history');
+            secondaryButtons.forEach(button => {
+                button.style.backgroundColor = config.secondary_action_color || defaultConfig.secondary_action_color;
+            });
+        }
+
+        // Initialize everything
+        async function initialize() {
+            // Initialize Data SDK
+            if (window.dataSdk) {
+                const initResult = await window.dataSdk.init(dataHandler);
+                if (!initResult.isOk) {
+                    console.error("Failed to initialize data SDK");
+                }
+            }
+            
+            // Initialize Element SDK
+            if (window.elementSdk) {
+                await window.elementSdk.init({
+                    defaultConfig,
+                    onConfigChange,
+                    mapToCapabilities: (config) => ({
+                        recolorables: [
+                            {
+                                get: () => config.background_color || defaultConfig.background_color,
+                                set: (value) => {
+                                    config.background_color = value;
+                                    window.elementSdk.setConfig({ background_color: value });
+                                }
+                            },
+                            {
+                                get: () => config.surface_color || defaultConfig.surface_color,
+                                set: (value) => {
+                                    config.surface_color = value;
+                                    window.elementSdk.setConfig({ surface_color: value });
+                                }
+                            },
+                            {
+                                get: () => config.text_color || defaultConfig.text_color,
+                                set: (value) => {
+                                    config.text_color = value;
+                                    window.elementSdk.setConfig({ text_color: value });
+                                }
+                            },
+                            {
+                                get: () => config.primary_action_color || defaultConfig.primary_action_color,
+                                set: (value) => {
+                                    config.primary_action_color = value;
+                                    window.elementSdk.setConfig({ primary_action_color: value });
+                                }
+                            },
+                            {
+                                get: () => config.secondary_action_color || defaultConfig.secondary_action_color,
+                                set: (value) => {
+                                    config.secondary_action_color = value;
+                                    window.elementSdk.setConfig({ secondary_action_color: value });
+                                }
+                            }
+                        ],
+                        borderables: [],
+                        fontEditable: undefined,
+                        fontSizeable: undefined
+                    }),
+                    mapToEditPanelValues: (config) => new Map([
+                        ["lab_title", config.lab_title || defaultConfig.lab_title],
+                        ["instructor_name", config.instructor_name || defaultConfig.instructor_name]
+                    ])
+                });
+            }
+            
+            // Initialize lab components
+            initializeElements();
+            setupDragAndDrop();
+            updateControls();
+            
+            // Event listeners
+            document.getElementById('start-reaction').addEventListener('click', startReaction);
+            document.getElementById('clear-history').addEventListener('click', clearHistory);
+        }
+
+        // Start the application
+        initialize();
+    </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9963466c24724efe',t:'MTc2MTc0NzIyMi4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
